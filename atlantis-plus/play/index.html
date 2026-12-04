@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlantis Plus</title>
+<style>
+  html, body { margin: 0; background: #000; color: #cde; font: 16px/1.5 sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; padding: 16px 12px 24px; }
+  a { color: #8cf; }
+  #logo { width: 320px; max-width: 80%; height: auto; }
+  h1 { margin: 4px 0 0; color: #ff0; font: 28px monospace; letter-spacing: 2px; }
+  .by { margin: 0 0 14px; color: #89a; font-size: 14px; }
+  #frame { position: relative; width: min(960px, 100%); aspect-ratio: 4 / 3; background: #000; border: 1px solid #234; }
+  #game { position: absolute; inset: 0; }
+  #start { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+           color: #ff0; font: 24px monospace; cursor: pointer; }
+  .keys { margin: 14px 0 0; color: #89a; font-size: 14px; text-align: center; }
+  section { width: min(960px, 100%); margin-top: 28px; padding-top: 18px; border-top: 1px solid #234; }
+  section h2 { margin: 0 0 10px; font-size: 20px; color: #fff; }
+  section p { margin: 0 0 12px; }
+  code { background: #112; padding: 1px 5px; border-radius: 3px; color: #dfe; }
+  #credit { margin-top: 28px; color: #678; font-size: 12px; text-align: center; }
+  #credit a { color: #89a; }
+</style>
+<script src="https://cjrtnc.leaningtech.com/4.3/loader.js"></script>
+</head>
+<body>
+<img id="logo" src="image7-synthetics-logo.png" alt="Image 7 Synthetics">
+<h1>ATLANTIS PLUS</h1>
+<p class="by">by the developers and the Image 7 Synthetics team</p>
+
+<div id="frame">
+  <div id="game"></div>
+  <div id="start">CLICK TO PLAY</div>
+</div>
+<p class="keys">Arrows or Q A O P to swim &middot; Space to fire &middot; B for the bomb &middot; F1 to pause &middot; Esc for the menu</p>
+
+<section>
+  <h2>Play on your own computer</h2>
+  <p><strong><a href="https://github.com/dalixinc/image7-games/releases/latest/download/atlantis-plus-windows-x64.zip">Download for Windows</a></strong><br>
+    Unzip it (Extract All), open the <code>Atlantis Plus</code> folder and double-click <code>Atlantis Plus.exe</code>.
+    Java is included. If Windows says &ldquo;Windows protected your PC&rdquo;, choose <em>More info</em>, then <em>Run anyway</em>.</p>
+  <p><strong><a href="https://github.com/dalixinc/image7-games/releases/latest/download/atlantis-plus-linux-x64.tar.gz">Download for Linux (64-bit)</a></strong><br>
+    In a terminal, run <code>tar -xzf atlantis-plus-linux-x64.tar.gz</code> and then <code>./atlantis-plus/bin/atlantis-plus</code>.
+    Java is included.</p>
+</section>
+
+<div id="credit">Atlantis Plus by the developers and the Image 7 Synthetics team &middot;
+  Built with <a href="https://cheerpj.com/">CheerpJ</a></div>
+
+<script>
+// The game's sound: pieces of 16-bit stereo at 44.1 kHz, played back to back.
+let audio = null;
+let next = 0;
+function play(bytes) {
+  if (!audio) return;
+  const frames = bytes.length >> 2;
+  const buffer = audio.createBuffer(2, frames, 44100);
+  const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
+  const pcm = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let i = 0; i < frames; i++) {
+    left[i] = pcm.getInt16(i * 4, true) / 32768;
+    right[i] = pcm.getInt16(i * 4 + 2, true) / 32768;
+  }
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audio.destination);
+  const now = audio.currentTime;
+  if (next < now + 0.02) next = now + 0.05;   // the first piece, or fallen behind: a small cushion
+  if (next > now + 0.4) return;               // far ahead (the tab was hidden): let it go
+  source.start(next);
+  next += buffer.duration;
+}
+
+// Called by the game (atlantis.plus.game.WebAudio.write): CheerpJ's natives.
+async function Java_atlantis_plus_game_WebAudio_write(lib, pcm, off, len) {
+  play(new Int8Array(pcm.buffer, pcm.byteOffset + off, len));
+}
+
+// The browser's own F1 (help), F5 (reload), F11 and the scrolling keys would take the game's keys.
+window.addEventListener('keydown', e => {
+  if (['F1', 'F5', 'F11', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    e.preventDefault();
+  }
+}, true);
+
+// CheerpJ's /app/ is the root of the web server, so the jar is found by this page's own folder:
+// at https://example.github.io/image7-games/atlantis-plus/play/ that is /app/image7-games/atlantis-plus/play/atlantis-plus.jar.
+function dirOf(path) { return path.endsWith('/') ? path : path.substring(0, path.lastIndexOf('/') + 1); }
+
+// A click first: browsers only let a page make sound after one.
+document.getElementById('start').onclick = async (e) => {
+  e.target.remove();
+  audio = new AudioContext({ sampleRate: 44100 });
+  await cheerpjInit({ version: 17, javaProperties: ['atlantis.web=true'],
+                      natives: { Java_atlantis_plus_game_WebAudio_write } });
+  cheerpjCreateDisplay(-1, -1, document.getElementById('game'));
+  cheerpjRunJar('/app' + dirOf(location.pathname) + 'atlantis-plus.jar');
+};
+</script>
+</body>
+</html>
