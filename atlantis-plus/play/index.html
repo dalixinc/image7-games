@@ -11,11 +11,19 @@
   #logo { width: 320px; max-width: 80%; height: auto; }
   h1 { margin: 4px 0 0; color: #ff0; font: 28px monospace; letter-spacing: 2px; }
   .by { margin: 0 0 14px; color: #89a; font-size: 14px; }
-  #frame { position: relative; width: min(960px, 100%); aspect-ratio: 4 / 3; background: #000; border: 1px solid #234; }
+  /* The box fills the window (it is 4:3, and as wide as the window's height allows), up to 1600 px. */
+  #frame { position: relative; width: min(100%, max(480px, calc((100vh - 200px) * 4 / 3)), 1600px); aspect-ratio: 4 / 3;
+           background: #000; border: 1px solid #234; }
+  /* Full screen: the 4:3 picture, as large as the screen allows, in the middle. */
+  #frame:fullscreen { border: 0; width: 100vw; height: 100vh; aspect-ratio: auto; }
+  #frame:fullscreen #game { inset: auto; left: 50%; top: 50%; width: min(100vw, calc(100vh * 4 / 3));
+                            height: min(100vh, calc(100vw * 3 / 4)); transform: translate(-50%, -50%); }
   #game { position: absolute; inset: 0; }
   #start { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
            color: #ff0; font: 24px monospace; cursor: pointer; }
-  .keys { margin: 14px 0 0; color: #89a; font-size: 14px; text-align: center; }
+  #full { margin: 12px 0 0; padding: 6px 16px; font: 15px monospace; color: #ff0; background: #112; border: 1px solid #345; border-radius: 4px; cursor: pointer; }
+  #full:hover { background: #223; }
+  .keys { margin: 10px 0 0; color: #89a; font-size: 14px; text-align: center; }
   section { width: min(960px, 100%); margin-top: 28px; padding-top: 18px; border-top: 1px solid #234; }
   section h2 { margin: 0 0 10px; font-size: 20px; color: #fff; }
   section p { margin: 0 0 12px; }
@@ -34,6 +42,7 @@
   <div id="game"></div>
   <div id="start">CLICK TO PLAY</div>
 </div>
+<button id="full" type="button">Full screen</button>
 <p class="keys">Arrows or Q A O P to swim &middot; Space to fire &middot; B for the bomb &middot; F1 to pause &middot; Esc for the menu</p>
 
 <section>
@@ -44,6 +53,7 @@
   <p><strong><a href="https://github.com/dalixinc/image7-games/releases/latest/download/atlantis-plus-linux-x64.tar.gz">Download for Linux (64-bit)</a></strong><br>
     In a terminal, run <code>tar -xzf atlantis-plus-linux-x64.tar.gz</code> and then <code>./atlantis-plus/bin/atlantis-plus</code>.
     Java is included.</p>
+  <p>On a Mac? For now, the game plays right here on this page, full screen and all. Downloads for Windows and Linux are above.</p>
 </section>
 
 <div id="credit">Atlantis Plus by the developers and the Image 7 Synthetics team &middot;
@@ -53,6 +63,7 @@
 // The game's sound: pieces of 16-bit stereo at 44.1 kHz, played back to back.
 let audio = null;
 let next = 0;
+const audioStats = window.audioStats = { pieces: 0, gaps: 0 };   // gaps: times the sound ran dry
 function play(bytes) {
   if (!audio) return;
   const frames = bytes.length >> 2;
@@ -67,8 +78,12 @@ function play(bytes) {
   source.buffer = buffer;
   source.connect(audio.destination);
   const now = audio.currentTime;
-  if (next < now + 0.02) next = now + 0.05;   // the first piece, or fallen behind: a small cushion
-  if (next > now + 0.4) return;               // far ahead (the tab was hidden): let it go
+  if (next < now + 0.02) {                    // the first piece, or fallen behind: a small cushion
+    if (next > 0) audioStats.gaps++;
+    next = now + 0.05;
+  }
+  if (next > now + 1.2) return;               // far ahead (the tab was hidden): let it go
+  audioStats.pieces++;
   source.start(next);
   next += buffer.duration;
 }
@@ -88,6 +103,21 @@ window.addEventListener('keydown', e => {
 // CheerpJ's /app/ is the root of the web server, so the jar is found by this page's own folder:
 // at https://example.github.io/image7-games/atlantis-plus/play/ that is /app/image7-games/atlantis-plus/play/atlantis-plus.jar.
 function dirOf(path) { return path.endsWith('/') ? path : path.substring(0, path.lastIndexOf('/') + 1); }
+
+// Full screen: the game's box, with its picture kept 4:3. Esc is the game's menu key, so where
+// the browser allows, holding Esc (not a tap) is what leaves full screen.
+const frame = document.getElementById('frame');
+const fullButton = document.getElementById('full');
+if (!document.fullscreenEnabled) fullButton.hidden = true;
+fullButton.onclick = async () => {
+  try {
+    await frame.requestFullscreen();
+    if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {});
+  } catch (e) { /* the browser said no: the page stays as it is */ }
+};
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
+});
 
 // A click first: browsers only let a page make sound after one.
 document.getElementById('start').onclick = async (e) => {
