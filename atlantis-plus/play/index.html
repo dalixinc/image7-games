@@ -60,30 +60,73 @@
   Built with <a href="https://cheerpj.com/">CheerpJ</a></div>
 
 <script>
-// The game's sound: pieces of 16-bit stereo at 44.1 kHz, played back to back.
+// The game's sound: 16-bit mono at 22.05 kHz. An AudioWorklet plays from a
+// queue off the page's thread, so a slow frame does not interrupt the music.
+// If the worklet cannot start, the same pieces are scheduled as before.
 let audio = null;
 let next = 0;
-const audioStats = window.audioStats = { pieces: 0, gaps: 0 };   // gaps: times the sound ran dry
+let workletPort = null;
+const RATE = 22050;
+const audioStats = window.audioStats = { pieces: 0, gaps: 0, path: 'pending' };
+const workletSrc = `
+class PlusPlay extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.queue = [];
+    this.offset = 0;
+    this.gapRuns = 0;
+    this.inGap = false;
+    this.pieces = 0;
+    this.port.onmessage = (e) => { this.queue.push(e.data); this.pieces++; };
+  }
+  process(inputs, outputs) {
+    const out = outputs[0][0];
+    let i = 0;
+    while (i < out.length) {
+      if (this.queue.length === 0) {
+        out.fill(0, i);
+        if (this.pieces > 0 && !this.inGap) {
+          this.inGap = true;
+          this.gapRuns++;
+          this.port.postMessage({ gaps: this.gapRuns, pieces: this.pieces });
+        }
+        break;
+      }
+      this.inGap = false;
+      const buf = this.queue[0];
+      const n = Math.min(out.length - i, buf.length - this.offset);
+      out.set(buf.subarray(this.offset, this.offset + n), i);
+      this.offset += n;
+      i += n;
+      if (this.offset >= buf.length) { this.queue.shift(); this.offset = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor('plus-play', PlusPlay);
+`;
 function play(bytes) {
   if (!audio) return;
-  const frames = bytes.length >> 2;
-  const buffer = audio.createBuffer(2, frames, 44100);
-  const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
+  const frames = bytes.length >> 1;
+  const f32 = new Float32Array(frames);
   const pcm = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  for (let i = 0; i < frames; i++) {
-    left[i] = pcm.getInt16(i * 4, true) / 32768;
-    right[i] = pcm.getInt16(i * 4 + 2, true) / 32768;
+  for (let i = 0; i < frames; i++) f32[i] = pcm.getInt16(i * 2, true) / 32768;
+  audioStats.pieces++;
+  if (workletPort) {
+    workletPort.postMessage(f32, [f32.buffer]);
+    return;
   }
+  const buffer = audio.createBuffer(1, frames, RATE);
+  buffer.getChannelData(0).set(f32);
   const source = audio.createBufferSource();
   source.buffer = buffer;
   source.connect(audio.destination);
   const now = audio.currentTime;
-  if (next < now + 0.02) {                    // the first piece, or fallen behind: a small cushion
+  if (next < now + 0.02) {
     if (next > 0) audioStats.gaps++;
     next = now + 0.05;
   }
-  if (next > now + 1.2) return;               // far ahead (the tab was hidden): let it go
-  audioStats.pieces++;
+  if (next > now + 2.0) return;
   source.start(next);
   next += buffer.duration;
 }
@@ -122,7 +165,21 @@ document.addEventListener('fullscreenchange', () => {
 // A click first: browsers only let a page make sound after one.
 document.getElementById('start').onclick = async (e) => {
   e.target.remove();
-  audio = new AudioContext({ sampleRate: 44100 });
+  audio = new AudioContext({ sampleRate: RATE });
+  try {
+    const url = URL.createObjectURL(new Blob([workletSrc], { type: 'text/javascript' }));
+    await audio.audioWorklet.addModule(url);
+    URL.revokeObjectURL(url);
+    const node = new AudioWorkletNode(audio, 'plus-play', {
+      numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1]
+    });
+    node.port.onmessage = (e) => Object.assign(audioStats, e.data);
+    node.connect(audio.destination);
+    workletPort = node.port;
+    audioStats.path = 'worklet';
+  } catch (err) {
+    audioStats.path = 'buffer';   // the worklet was refused: schedule pieces as before
+  }
   await cheerpjInit({ version: 17, javaProperties: ['atlantis.web=true'],
                       natives: { Java_atlantis_plus_game_WebAudio_write } });
   cheerpjCreateDisplay(-1, -1, document.getElementById('game'));
