@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Atlantis Plus - touch test</title>
+<style>
+  * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #cde; font: 15px/1.4 sans-serif; overflow: hidden;
+               overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none;
+               -webkit-touch-callout: none; }
+  #app { position: relative; display: flex; flex-direction: column; align-items: center; width: 100vw; height: 100vh; height: 100dvh; background: #000; }
+  header { padding: 8px 12px 6px; text-align: center; }
+  h1 { margin: 0; color: #ff0; font: 15px monospace; letter-spacing: 1px; }
+  header p { margin: 2px 0 0; color: #89a; font-size: 12px; }
+  /* The game's box: 4:3, as wide as the window allows. */
+  #frame { position: relative; width: 100vw; aspect-ratio: 4 / 3; background: #000; flex: none; }
+  #game { position: absolute; inset: 0; }
+  #start { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+           color: #ff0; font: 24px monospace; cursor: pointer; }
+  /* The controls: below the game when upright; over the window's lower corners when sideways. */
+  #controls { position: relative; flex: 1; width: 100%; min-height: 250px; }
+  .ctl { position: absolute; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #pad { left: max(14px, env(safe-area-inset-left)); bottom: 18px; width: 170px; height: 170px; border-radius: 50%;
+         background: rgba(120,160,220,.16); border: 2px solid rgba(160,200,255,.35); }
+  #pad span { position: absolute; width: 34%; height: 34%; display: flex; align-items: center; justify-content: center;
+              font: 26px sans-serif; color: rgba(210,230,255,.75); border-radius: 50%; pointer-events: none; }
+  #pad span.on { background: rgba(255,255,0,.35); color: #fff; }
+  #pad .u { left: 33%; top: 3%; } #pad .d { left: 33%; bottom: 3%; }
+  #pad .l { left: 3%; top: 33%; } #pad .r { right: 3%; top: 33%; }
+  #acts { right: max(14px, env(safe-area-inset-right)); bottom: 18px; width: 210px; height: 190px; }
+  .btn { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 50%;
+         background: rgba(120,160,220,.18); border: 2px solid rgba(160,200,255,.4); color: rgba(225,238,255,.9);
+         font: bold 15px monospace; touch-action: none; }
+  .btn.on { background: rgba(255,255,0,.38); color: #fff; }
+  #fire { right: 0; bottom: 0; width: 104px; height: 104px; font-size: 18px; }
+  #bomb { left: 4px; bottom: 6px; width: 74px; height: 74px; }
+  #weap { left: 28px; bottom: 96px; width: 62px; height: 62px; }
+  #top { left: 0; right: 0; top: 4px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 0 8px; pointer-events: none; }
+  .pill { pointer-events: auto; border-radius: 22px; width: auto; min-width: 64px; height: 42px; padding: 0 14px; position: static; font-size: 14px; }
+  #more { left: 0; right: 0; top: 52px; display: none; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 0 8px; pointer-events: none; }
+  #more.open { display: flex; }
+  /* Sideways: the game takes the whole height, the controls sit over the corners. */
+  @media (orientation: landscape) {
+    header { position: absolute; left: 8px; top: 4px; padding: 0; z-index: 2; pointer-events: none; text-align: left;
+             width: calc((100vw - min(100vw, 100vh * 4 / 3)) / 2 - 12px); min-width: 80px; }
+    header h1 { font-size: 13px; }
+    header p { display: none; }
+    #frame { width: min(100vw, calc(100vh * 4 / 3)); width: min(100vw, calc(100dvh * 4 / 3)); }
+    #controls { position: absolute; inset: 0; min-height: 0; pointer-events: none; }
+    #pad, #acts, .pill { pointer-events: auto; }
+    #pad { width: min(170px, 42vh); height: min(170px, 42vh); bottom: 12px; }
+    #acts { bottom: 12px; transform-origin: bottom right; transform: scale(min(1, calc(42vh / 190px))); }
+    #top { top: 4px; left: auto; right: 6px; width: auto; flex-direction: column; align-items: flex-end; gap: 6px; padding: 0; }
+    #more { top: 4px; left: auto; right: 130px; width: auto; display: none; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px;
+            background: rgba(0,0,0,.6); border-radius: 12px; }
+    #more.open { display: grid; }
+    .pill { height: 34px; width: 112px; min-width: 0; padding: 0; font-size: 13px; background: rgba(120,160,220,.28); }
+    #more .pill { width: 88px; }
+  }
+  #app:fullscreen { width: 100vw; height: 100vh; }
+</style>
+<script src="https://cjrtnc.leaningtech.com/4.3/loader.js"></script>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Atlantis Plus &mdash; touch test</h1>
+    <p>An experiment: on-screen buttons for phones and tablets. The real game is on the play page.</p>
+  </header>
+  <div id="frame">
+    <div id="game"></div>
+    <div id="start">TAP TO PLAY</div>
+  </div>
+  <div id="controls">
+    <div id="top" class="ctl">
+      <div class="btn pill" data-key="F1">Pause</div>
+      <div class="btn pill" data-key="Escape">Menu</div>
+      <div class="btn pill" id="moreBtn">More</div>
+      <div class="btn pill" id="full">Full screen</div>
+    </div>
+    <div id="more" class="ctl">
+      <div class="btn pill" data-key="Enter">Enter</div>
+      <div class="btn pill" data-key="y">Yes</div>
+      <div class="btn pill" data-key="m">Music</div>
+      <div class="btn pill" data-key="n">Effects</div>
+      <div class="btn pill" data-key="g">Options</div>
+      <div class="btn pill" data-key="s">Sound</div>
+      <div class="btn pill" data-key="r">Recap</div>
+      <div class="btn pill" data-key="t">Story</div>
+    </div>
+    <div id="pad" class="ctl">
+      <span class="u">&#9650;</span><span class="d">&#9660;</span><span class="l">&#9664;</span><span class="r">&#9654;</span>
+    </div>
+    <div id="acts" class="ctl">
+      <div class="btn" id="weap" data-key="v">V</div>
+      <div class="btn" id="bomb" data-key="b">BOMB</div>
+      <div class="btn" id="fire" data-key=" ">FIRE</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// The game's sound: 16-bit mono at 22.05 kHz. An AudioWorklet plays from a
+// queue off the page's thread, so a slow frame does not interrupt the music.
+// If the worklet cannot start, the same pieces are scheduled as before.
+let audio = null;
+let next = 0;
+let workletPort = null;
+const RATE = 22050;
+const audioStats = window.audioStats = { pieces: 0, gaps: 0, path: 'pending' };
+const workletSrc = `
+class PlusPlay extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.queue = [];
+    this.offset = 0;
+    this.gapRuns = 0;
+    this.inGap = false;
+    this.pieces = 0;
+    this.port.onmessage = (e) => { this.queue.push(e.data); this.pieces++; };
+  }
+  process(inputs, outputs) {
+    const out = outputs[0][0];
+    let i = 0;
+    while (i < out.length) {
+      if (this.queue.length === 0) {
+        out.fill(0, i);
+        if (this.pieces > 0 && !this.inGap) {
+          this.inGap = true;
+          this.gapRuns++;
+          this.port.postMessage({ gaps: this.gapRuns, pieces: this.pieces });
+        }
+        break;
+      }
+      this.inGap = false;
+      const buf = this.queue[0];
+      const n = Math.min(out.length - i, buf.length - this.offset);
+      out.set(buf.subarray(this.offset, this.offset + n), i);
+      this.offset += n;
+      i += n;
+      if (this.offset >= buf.length) { this.queue.shift(); this.offset = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor('plus-play', PlusPlay);
+`;
+function play(bytes) {
+  if (!audio) return;
+  const frames = bytes.length >> 1;
+  const f32 = new Float32Array(frames);
+  const pcm = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let i = 0; i < frames; i++) f32[i] = pcm.getInt16(i * 2, true) / 32768;
+  audioStats.pieces++;
+  if (workletPort) {
+    workletPort.postMessage(f32, [f32.buffer]);
+    return;
+  }
+  const buffer = audio.createBuffer(1, frames, RATE);
+  buffer.getChannelData(0).set(f32);
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audio.destination);
+  const now = audio.currentTime;
+  if (next < now + 0.02) {
+    if (next > 0) audioStats.gaps++;
+    next = now + 0.05;
+  }
+  if (next > now + 2.0) return;
+  source.start(next);
+  next += buffer.duration;
+}
+
+// Called by the game (atlantis.plus.game.WebAudio.write): CheerpJ's natives.
+async function Java_atlantis_plus_game_WebAudio_write(lib, pcm, off, len) {
+  play(new Int8Array(pcm.buffer, pcm.byteOffset + off, len));
+}
+
+// The browser's own F1 (help), F5 (reload), F11 and the scrolling keys would take the game's keys.
+window.addEventListener('keydown', e => {
+  if (['F1', 'F5', 'F11', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    e.preventDefault();
+  }
+}, true);
+
+
+// The game's keys, as a keyboard sends them. Java's key codes are the browser's keyCode values.
+const KEYS = {
+  ArrowUp:    { key: 'ArrowUp',    code: 'ArrowUp',    keyCode: 38 },
+  ArrowDown:  { key: 'ArrowDown',  code: 'ArrowDown',  keyCode: 40 },
+  ArrowLeft:  { key: 'ArrowLeft',  code: 'ArrowLeft',  keyCode: 37 },
+  ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
+  ' ':        { key: ' ',          code: 'Space',      keyCode: 32 },
+  b:          { key: 'b',          code: 'KeyB',       keyCode: 66 },
+  v:          { key: 'v',          code: 'KeyV',       keyCode: 86 },
+  m:          { key: 'm',          code: 'KeyM',       keyCode: 77 },
+  n:          { key: 'n',          code: 'KeyN',       keyCode: 78 },
+  r:          { key: 'r',          code: 'KeyR',       keyCode: 82 },
+  g:          { key: 'g',          code: 'KeyG',       keyCode: 71 },
+  s:          { key: 's',          code: 'KeyS',       keyCode: 83 },
+  t:          { key: 't',          code: 'KeyT',       keyCode: 84 },
+  y:          { key: 'y',          code: 'KeyY',       keyCode: 89 },
+  Enter:      { key: 'Enter',      code: 'Enter',      keyCode: 13 },
+  Escape:     { key: 'Escape',     code: 'Escape',     keyCode: 27 },
+  F1:         { key: 'F1',         code: 'F1',         keyCode: 112 }
+};
+const down = new Set();   // keys the buttons are holding now
+// The game listens for keys on the page itself, so the key events go to the page (or to whatever has the focus).
+function keyTarget() { return document.activeElement && document.activeElement !== document.body ? document.activeElement : document; }
+function send(type, name) {
+  const k = KEYS[name];
+  const e = new KeyboardEvent(type, { key: k.key, code: k.code, bubbles: true, cancelable: true, composed: true });
+  for (const prop of ['keyCode', 'which']) Object.defineProperty(e, prop, { get: () => k.keyCode });
+  keyTarget().dispatchEvent(e);
+}
+function press(name) { if (!down.has(name)) { down.add(name); send('keydown', name); } }
+function release(name) { if (down.delete(name)) send('keyup', name); }
+function releaseAll() { for (const name of [...down]) release(name); }
+window.addEventListener('blur', releaseAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+window.pressedKeys = down;   // for checking the buttons from a test script
+
+// Plain buttons: one key each, held while the finger is down. Each finger is its own pointer,
+// so the d-pad and the fire button can be held together.
+for (const el of document.querySelectorAll('[data-key]')) {
+  const name = el.dataset.key;
+  el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('on'); press(name); });
+  const up = e => { e.preventDefault(); el.classList.remove('on'); release(name); };
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) el.addEventListener(type, up);
+}
+
+// The d-pad: where the thumb is, in eight directions. Sliding the thumb round the pad changes direction.
+const pad = document.getElementById('pad');
+const arrows = { ArrowUp: pad.querySelector('.u'), ArrowDown: pad.querySelector('.d'), ArrowLeft: pad.querySelector('.l'), ArrowRight: pad.querySelector('.r') };
+let padPointer = null;
+function padSet(want) {
+  for (const name of Object.keys(arrows)) {
+    if (want.has(name)) press(name); else release(name);
+    arrows[name].classList.toggle('on', want.has(name));
+  }
+}
+function padAt(e) {
+  const r = pad.getBoundingClientRect();
+  const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  const len = Math.hypot(dx, dy), want = new Set();
+  if (len > r.width * 0.12) {
+    if (dx / len < -0.38) want.add('ArrowLeft');
+    if (dx / len > 0.38) want.add('ArrowRight');
+    if (dy / len < -0.38) want.add('ArrowUp');
+    if (dy / len > 0.38) want.add('ArrowDown');
+  }
+  padSet(want);
+}
+pad.addEventListener('pointerdown', e => { if (padPointer !== null) return; e.preventDefault(); padPointer = e.pointerId; pad.setPointerCapture(e.pointerId); padAt(e); });
+pad.addEventListener('pointermove', e => { if (e.pointerId === padPointer) { e.preventDefault(); padAt(e); } });
+const padUp = e => { if (e.pointerId === padPointer) { padPointer = null; padSet(new Set()); } };
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(type, padUp);
+
+// More: the less-used keys.
+const more = document.getElementById('more');
+document.getElementById('moreBtn').addEventListener('pointerdown', e => { e.preventDefault(); more.classList.toggle('open'); });
+
+// Nothing on the controls should select, zoom, scroll or pop up a menu.
+for (const type of ['contextmenu', 'selectstart', 'dragstart', 'gesturestart'])
+  document.addEventListener(type, e => e.preventDefault());
+document.getElementById('controls').addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+document.getElementById('controls').addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+
+// The browser's own F1 (help), F5 (reload), F11 and the scrolling keys would take the game's keys.
+window.addEventListener('keydown', e => {
+  if (['F1', 'F5', 'F11', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    e.preventDefault();
+  }
+}, true);
+
+// Full screen: the whole page, so the buttons come too; sideways if the phone allows.
+const app = document.getElementById('app');
+const fullButton = document.getElementById('full');
+if (!document.fullscreenEnabled) fullButton.hidden = true;
+fullButton.addEventListener('pointerdown', async e => {
+  e.preventDefault();
+  try {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+    await app.requestFullscreen();
+    if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+  } catch (err) { /* the browser said no: the page stays as it is */ }
+});
+
+// A tap first: browsers only let a page make sound after one.
+document.getElementById('start').onclick = async (e) => {
+  e.target.remove();
+  audio = new AudioContext({ sampleRate: RATE });
+  try {
+    const url = URL.createObjectURL(new Blob([workletSrc], { type: 'text/javascript' }));
+    await audio.audioWorklet.addModule(url);
+    URL.revokeObjectURL(url);
+    const node = new AudioWorkletNode(audio, 'plus-play', {
+      numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1]
+    });
+    node.port.onmessage = (e) => Object.assign(audioStats, e.data);
+    node.connect(audio.destination);
+    workletPort = node.port;
+    audioStats.path = 'worklet';
+  } catch (err) {
+    audioStats.path = 'buffer';   // the worklet was refused: schedule pieces as before
+  }
+  await cheerpjInit({ version: 17, javaProperties: ['atlantis.web=true'],
+                      natives: { Java_atlantis_plus_game_WebAudio_write } });
+  cheerpjCreateDisplay(-1, -1, document.getElementById('game'));
+  // The jar is the play page's own, next door: /app/ is the root of the web server.
+  cheerpjRunJar('/app' + new URL('../play/atlantis-plus.jar', location.href).pathname);
+};
+</script>
+</body>
+</html>
