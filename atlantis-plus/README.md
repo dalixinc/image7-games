@@ -4,6 +4,10 @@
 
 <p align="center"><b>Inspire to create.</b></p>
 
+<p align="center">
+  <img src="images/icon/atlantis-plus-icon-512.png" alt="Atlantis Plus icon" width="192">
+</p>
+
 # Atlantis Plus
 
 *One game. Two seas. One bomb.*
@@ -494,6 +498,8 @@ classDiagram
 
 These are the credits in the game, and our thanks go to the rest of the Image 7
 Synthetics team.
+
+The Atlantis Plus icon is by Erin and the Image 7 team.
 
 **Sound.** The sound effects are made from original synthesis for this game, and from
 Kenney's CC0 sound packs. The music is CC0 music from OpenGameArt: Joth (title
