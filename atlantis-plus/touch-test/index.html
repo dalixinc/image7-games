@@ -15,8 +15,11 @@
   h1 { margin: 0; color: #ff0; font: 15px monospace; letter-spacing: 1px; }
   header p { margin: 2px 0 0; color: #89a; font-size: 12px; }
   /* The game's box: 4:3, as wide as the window allows. */
-  #frame { position: relative; width: 100vw; aspect-ratio: 4 / 3; background: #000; flex: none; }
-  #game { position: absolute; inset: 0; }
+  /* #frame is the visible 4:3 box. The game itself lives in #game, which the page sizes and
+     scales (see fitGame): the game never draws smaller than 512 x 384, so on a small screen it is
+     given that much room and shrunk to fit the box, instead of being cropped. */
+  #frame { position: relative; width: 100vw; aspect-ratio: 4 / 3; background: #000; flex: none; overflow: hidden; }
+  #game { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; }
   #start { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
            color: #ff0; font: 24px monospace; cursor: pointer; }
   /* The controls: below the game when upright; over the window's lower corners when sideways. */
@@ -43,10 +46,7 @@
   #more.open { display: flex; }
   /* Sideways: the game takes the whole height, the controls sit over the corners. */
   @media (orientation: landscape) {
-    header { position: absolute; left: 8px; top: 4px; padding: 0; z-index: 2; pointer-events: none; text-align: left;
-             width: calc((100vw - min(100vw, 100vh * 4 / 3)) / 2 - 12px); min-width: 80px; }
-    header h1 { font-size: 13px; }
-    header p { display: none; }
+    header { display: none; }   /* sideways, every pixel goes to the game */
     #frame { width: min(100vw, calc(var(--vis-h, 100dvh) * 4 / 3)); }
     #controls { position: absolute; inset: 0; min-height: 0; pointer-events: none; }
     #pad, #acts, .pill { pointer-events: auto; }
@@ -409,6 +409,55 @@ window.addEventListener('keydown', e => {
     e.preventDefault();
   }
 }, true);
+
+// Fitting the game to the box. The game's own picture is never smaller than 512 x 384 (its
+// smallest), so a phone's box (about 412 x 309 upright) is too small for it: the game would be
+// drawn at that size and cropped. So the game's display is made at least that big and shrunk with
+// CSS to fit the box. The display's title bar is slid up out of sight. On a bigger screen nothing
+// is shrunk and the game fills the box as before.
+const MIN_W = 512, MIN_H = 384;
+// CheerpJ works out the size of its display (the screen the game sees) with getBoundingClientRect,
+// which reports the shrunk size once the page scales it. For the display's own box only, answer with
+// its real (unscaled) size, so the game sees the room it was given. Nothing else is touched.
+const realRect = Element.prototype.getBoundingClientRect;
+Element.prototype.getBoundingClientRect = function () {
+  const r = realRect.call(this);
+  if (this.id !== 'cheerpjDisplay' || !this.offsetWidth) return r;
+  return new DOMRect(r.left, r.top, this.offsetWidth, this.offsetHeight);
+};
+const frameBox = document.getElementById('frame'), gameBox = document.getElementById('game');
+let lastFit = '';
+function fitGame() {
+  const r = frameBox.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const bar = (gameBox.querySelector('.cjTitleBar') || {}).offsetHeight || 20;   // CheerpJ's window title bar
+  const k = Math.max(1, MIN_W / r.width, MIN_H / r.height);
+  const w = Math.max(MIN_W, Math.round(r.width * k));
+  const h = Math.max(MIN_H, Math.round(r.height * k));
+  const s = r.width / w;
+  const key = [w, h, bar, s.toFixed(4)].join();
+  if (key === lastFit) return;
+  lastFit = key;
+  gameBox.style.width = w + 'px';
+  gameBox.style.height = (h + bar) + 'px';
+  gameBox.style.transform = 'translateY(' + (-bar * s) + 'px) scale(' + s + ')';
+  // Tell the display its element changed, in case it only listens to the window.
+  window.dispatchEvent(new Event('resize'));
+}
+let fitQueued = false;
+function queueFit() {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => { fitQueued = false; fitGame(); });
+}
+new ResizeObserver(queueFit).observe(frameBox);
+window.addEventListener('resize', queueFit);
+window.addEventListener('orientationchange', () => setTimeout(queueFit, 200));
+document.addEventListener('fullscreenchange', () => { queueFit(); setTimeout(queueFit, 300); });
+if (window.visualViewport) visualViewport.addEventListener('resize', queueFit);
+// The title bar appears once the display exists: fit again then, to slide it away.
+new MutationObserver(queueFit).observe(gameBox, { childList: true, subtree: true });
+fitGame();
 
 // Full screen: the whole page, so the buttons come too; sideways if the phone allows.
 const app = document.getElementById('app');
