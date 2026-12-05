@@ -110,6 +110,10 @@ loader. Play the games in order: each one gives you the code for the next.
 
 ---
 
+<p align="center">
+  <img src="atlantis-plus/images/icon/atlantis-plus-icon-512.png" alt="Atlantis Plus icon" width="160">
+</p>
+
 ## COMING SOON: ATLANTIS PLUS (Java)
 
 *Windows, macOS and Linux*
@@ -128,4 +132,5 @@ Comments and bug reports are welcome on the
 <p align="center">
   <img src="images/logos/i7-icon-transparent-128.png" alt="I7" width="64"><br>
   © Image 7 Synthetics. All rights reserved. Logos by Erin Art™.
+  Atlantis Plus icon by Erin and the Image 7 team.
 </p>
