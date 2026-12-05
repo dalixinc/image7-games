@@ -10,7 +10,7 @@
   html, body { margin: 0; height: 100%; background: #000; color: #cde; font: 15px/1.4 sans-serif; overflow: hidden;
                overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none;
                -webkit-touch-callout: none; }
-  #app { position: relative; display: flex; flex-direction: column; align-items: center; width: 100vw; height: 100vh; height: 100dvh; background: #000; }
+  #app { position: relative; display: flex; flex-direction: column; align-items: center; width: 100vw; height: 100vh; height: 100dvh; height: var(--vis-h, 100dvh); background: #000; }
   header { padding: 8px 12px 6px; text-align: center; }
   h1 { margin: 0; color: #ff0; font: 15px monospace; letter-spacing: 1px; }
   header p { margin: 2px 0 0; color: #89a; font-size: 12px; }
@@ -47,7 +47,7 @@
              width: calc((100vw - min(100vw, 100vh * 4 / 3)) / 2 - 12px); min-width: 80px; }
     header h1 { font-size: 13px; }
     header p { display: none; }
-    #frame { width: min(100vw, calc(100vh * 4 / 3)); width: min(100vw, calc(100dvh * 4 / 3)); }
+    #frame { width: min(100vw, calc(var(--vis-h, 100dvh) * 4 / 3)); }
     #controls { position: absolute; inset: 0; min-height: 0; pointer-events: none; }
     #pad, #acts, .pill { pointer-events: auto; }
     #pad { width: min(170px, 42vh); height: min(170px, 42vh); bottom: 12px; }
@@ -59,7 +59,11 @@
     .pill { height: 34px; width: 112px; min-width: 0; padding: 0; font-size: 13px; background: rgba(120,160,220,.28); }
     #more .pill { width: 88px; }
   }
-  #app:fullscreen { width: 100vw; height: 100vh; }
+  #app:fullscreen { width: 100vw; height: 100vh; height: var(--vis-h, 100vh); }
+  /* Hidden field: focusing it brings up the phone's keyboard. 16 px so the page does not zoom. */
+  #kb { position: fixed; left: 0; bottom: 0; width: 100%; height: 1px; margin: 0; padding: 0; border: 0;
+        opacity: 0; font-size: 16px; background: transparent; color: transparent; caret-color: transparent;
+        pointer-events: none; -webkit-user-select: text; user-select: text; }
 </style>
 <script src="https://cjrtnc.leaningtech.com/4.3/loader.js"></script>
 </head>
@@ -78,6 +82,7 @@
       <div class="btn pill" data-key="F1">Pause</div>
       <div class="btn pill" data-key="Escape">Menu</div>
       <div class="btn pill" id="moreBtn">More</div>
+      <div class="btn pill" id="kbBtn">Keyboard</div>
       <div class="btn pill" id="full">Full screen</div>
     </div>
     <div id="more" class="ctl">
@@ -100,6 +105,8 @@
     </div>
   </div>
 </div>
+<input id="kb" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+       inputmode="text" enterkeyhint="done" aria-label="Type into the game">
 
 <script>
 // The game's sound: 16-bit mono at 22.05 kHz. An AudioWorklet plays from a
@@ -207,13 +214,38 @@ const KEYS = {
   F1:         { key: 'F1',         code: 'F1',         keyCode: 112 }
 };
 const down = new Set();   // keys the buttons are holding now
-// The game listens for keys on the page itself, so the key events go to the page (or to whatever has the focus).
-function keyTarget() { return document.activeElement && document.activeElement !== document.body ? document.activeElement : document; }
-function send(type, name) {
-  const k = KEYS[name];
-  const e = new KeyboardEvent(type, { key: k.key, code: k.code, bubbles: true, cancelable: true, composed: true });
+// The game listens on CheerpJ's own text field inside the display (not on the document).
+// When our hidden field has the focus (the phone's keyboard is up), events still go to that CheerpJ field.
+function cheerpjInput() {
+  const game = document.getElementById('game');
+  if (!game) return null;
+  const list = [...game.querySelectorAll('textarea, input')];
+  return list.find(el => el === document.activeElement) || list[0] || null;
+}
+function keyTarget() { return cheerpjInput() || document; }
+function sendEvent(type, k, charCode) {
+  const opts = { key: k.key, code: k.code, bubbles: true, cancelable: true, composed: true };
+  const e = new KeyboardEvent(type, opts);
   for (const prop of ['keyCode', 'which']) Object.defineProperty(e, prop, { get: () => k.keyCode });
+  if (type === 'keypress') Object.defineProperty(e, 'charCode', { get: () => charCode ?? k.keyCode });
   keyTarget().dispatchEvent(e);
+}
+function tameCheerpjInputs() {
+  const game = document.getElementById('game');
+  if (!game) return;
+  for (const el of game.querySelectorAll('textarea, input')) {
+    if (el.dataset.tamed) continue;
+    el.dataset.tamed = '1';
+    el.setAttribute('inputmode', 'none');
+    el.setAttribute('readonly', '');
+  }
+}
+function send(type, name) { sendEvent(type, KEYS[name]); }
+function tapSpec(k) {
+  sendEvent('keydown', k);
+  if (k.key !== 'Backspace' && k.key !== 'Enter') sendEvent('keypress', k, (k.key && k.key.length === 1) ? k.key.charCodeAt(0) : k.keyCode);
+  sendEvent('keyup', k);
+  window.typedLog = (window.typedLog || []).concat(k.key === ' ' ? 'Space' : k.key);
 }
 function press(name) { if (!down.has(name)) { down.add(name); send('keydown', name); } }
 function release(name) { if (down.delete(name)) send('keyup', name); }
@@ -261,6 +293,109 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.add
 // More: the less-used keys.
 const more = document.getElementById('more');
 document.getElementById('moreBtn').addEventListener('pointerdown', e => { e.preventDefault(); more.classList.toggle('open'); });
+
+// Keyboard: a hidden field is focused so the phone's keyboard comes up. What you type
+// is sent to the game as ordinary key presses (the name on a high score, and so on).
+// Android's keyboard often sends key 229 with no letter; the letter comes in a beforeinput event.
+const kbInput = document.getElementById('kb');
+const kbBtn = document.getElementById('kbBtn');
+let fromNativeKey = false;   // a real keydown already sent this character: do not send it again from input
+let fromBeforeInput = false; // beforeinput already sent it: the following input event should not
+function fitView() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  if (document.activeElement === kbInput) {
+    document.documentElement.style.setProperty('--vis-h', Math.round(vv.height) + 'px');
+    document.getElementById('app').style.transform = vv.offsetTop ? 'translateY(' + vv.offsetTop + 'px)' : '';
+  } else {
+    document.documentElement.style.setProperty('--vis-h', '');
+    document.getElementById('app').style.transform = '';
+  }
+}
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', fitView);
+  visualViewport.addEventListener('scroll', fitView);
+}
+function keySpec(name) {
+  if (KEYS[name]) return KEYS[name];
+  if (name === 'Backspace') return { key: 'Backspace', code: 'Backspace', keyCode: 8 };
+  if (name === '.') return { key: '.', code: 'Period', keyCode: 46 };
+  if (name === '-') return { key: '-', code: 'Minus', keyCode: 45 };
+  return null;
+}
+// Letters, digits, space, dot and dash: what the name entry accepts. Letters use key codes 65-90.
+function fromChar(ch) {
+  if (ch === '\n' || ch === '\r') return KEYS.Enter;
+  if (ch === ' ') return KEYS[' '];
+  if (ch === '.') return keySpec('.');
+  if (ch === '-') return keySpec('-');
+  if (ch >= '0' && ch <= '9') return { key: ch, code: 'Digit' + ch, keyCode: 48 + Number(ch) };
+  const u = ch.toUpperCase();
+  if (u >= 'A' && u <= 'Z') return { key: ch, code: 'Key' + u, keyCode: u.charCodeAt(0) };
+  return null;
+}
+// The game reads every key of one update in A-Z order, so a burst of letters
+// in the same instant would come out alphabetically. They are sent 60 ms apart
+// (the game's update is 20 ms), one at a time.
+const typeQueue = [];
+let typeBusy = false;
+function enqueue(k) {
+  typeQueue.push(k);
+  pumpType();
+}
+function pumpType() {
+  if (typeBusy) return;
+  const k = typeQueue.shift();
+  if (!k) return;
+  typeBusy = true;
+  tapSpec(k);
+  if (k.key === 'Enter') hideKb();
+  setTimeout(() => { typeBusy = false; pumpType(); }, 60);
+}
+window.kbIdle = () => new Promise(res => { const t = () => { if (typeBusy || typeQueue.length) setTimeout(t, 20); else res(); }; t(); });
+function typeText(str) {
+  for (const ch of str) {
+    const k = fromChar(ch);
+    if (k) enqueue(k);
+  }
+}
+function typeInput(inputType, data) {
+  if (inputType === 'insertLineBreak' || inputType === 'insertParagraph') { enqueue(KEYS.Enter); return; }
+  if (inputType && inputType.startsWith('delete')) { enqueue(keySpec('Backspace')); return; }
+  if (data) typeText(data);
+}
+function showKb() { kbInput.focus({ preventScroll: true }); }
+function hideKb() { kbInput.blur(); }
+kbBtn.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (document.activeElement === kbInput) hideKb(); else showKb();
+});
+kbInput.addEventListener('focus', () => { kbBtn.classList.add('on'); kbInput.value = ''; fitView(); });
+kbInput.addEventListener('blur', () => { kbBtn.classList.remove('on'); kbInput.value = ''; fitView(); });
+kbInput.addEventListener('keydown', e => {
+  if (e.isTrusted === false) return;
+  if (e.keyCode === 229 || e.key === 'Unidentified' || e.key === 'Process') return;
+  const k = (e.key === 'Backspace' || e.key === 'Enter') ? keySpec(e.key) || KEYS[e.key] : (e.key && e.key.length === 1 ? fromChar(e.key) : KEYS[e.key]);
+  if (!k) return;
+  e.preventDefault();
+  fromNativeKey = true;
+  enqueue(k);
+});
+kbInput.addEventListener('beforeinput', e => {
+  if (fromNativeKey) return;
+  e.preventDefault();
+  fromBeforeInput = true;
+  typeInput(e.inputType, e.data);
+  kbInput.value = '';
+});
+kbInput.addEventListener('input', e => {
+  if (fromNativeKey) { fromNativeKey = false; kbInput.value = ''; return; }
+  if (fromBeforeInput) { fromBeforeInput = false; kbInput.value = ''; return; }
+  const v = kbInput.value;
+  kbInput.value = '';
+  if (v) typeText(v);
+  else if (e.inputType && e.inputType.startsWith('delete')) enqueue(keySpec('Backspace'));
+});
 
 // Nothing on the controls should select, zoom, scroll or pop up a menu.
 for (const type of ['contextmenu', 'selectstart', 'dragstart', 'gesturestart'])
@@ -311,6 +446,8 @@ document.getElementById('start').onclick = async (e) => {
   cheerpjCreateDisplay(-1, -1, document.getElementById('game'));
   // The jar is the play page's own, next door: /app/ is the root of the web server.
   cheerpjRunJar('/app' + new URL('../play/atlantis-plus.jar', location.href).pathname);
+  tameCheerpjInputs();
+  new MutationObserver(tameCheerpjInputs).observe(document.getElementById('game'), { childList: true, subtree: true });
 };
 </script>
 </body>
